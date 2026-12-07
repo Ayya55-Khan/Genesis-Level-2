@@ -1,0 +1,310 @@
+// ============================================================
+// TW-CMS Level 2 Backend (Google Apps Script Web App)
+// ============================================================
+
+// Optional: Paste your teammate's Level 1 API URL here once deployed.
+// Leave empty ('') for now to use the built-in Google Docs fallback during testing!
+const LEVEL1_API_URL = '';
+
+function doGet(e) {
+  const action = (e && e.parameter && e.parameter.action) || 'getTree';
+  try {
+    let result;
+    if (action === 'getTree') {
+      result = getTreeData();
+    } else if (action === 'getLiveArticle') {
+      result = getLiveArticle(e.parameter.articleId);
+    } else {
+      throw new Error('Unknown GET action: ' + action);
+    }
+    return jsonResponse({ success: true, data: result });
+  } catch (err) {
+    return jsonResponse({ success: false, error: err.message });
+  }
+}
+
+function doPost(e) {
+  try {
+    const body = JSON.parse(e.postData.contents);
+    const action = body.action;
+    let result;
+
+    switch (action) {
+      case 'createCategory':
+        result = createCategory(body.name, body.parent_id || 'NULL');
+        break;
+      case 'renameCategory':
+        result = renameCategory(body.category_id, body.name);
+        break;
+      case 'deleteCategory':
+        result = deleteCategory(body.category_id);
+        break;
+      case 'registerArticle':
+        result = registerArticle(body.doc_url, body.category_id || 'UNASSIGNED');
+        break;
+      case 'moveArticle':
+        result = moveArticle(body.article_id, body.category_id, body.order_index);
+        break;
+      case 'deleteArticle':
+        result = deleteArticle(body.article_id);
+        break;
+      case 'reorderTree':
+        result = reorderTree(body.categories || [], body.articles || []);
+        break;
+      default:
+        throw new Error('Unknown POST action: ' + action);
+    }
+
+    return jsonResponse({ success: true, data: result });
+  } catch (err) {
+    return jsonResponse({ success: false, error: err.message });
+  }
+}
+
+// --- Helper: Return JSON with proper MIME type ---
+function jsonResponse(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// --- Helper: Read a sheet tab into an array of objects ---
+function getSheetObjects(sheetName) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+  if (!sheet) throw new Error('Missing sheet tab: ' + sheetName);
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) return [];
+
+  const headers = values[0];
+  return values.slice(1).map((row, idx) => {
+    const item = { _row: idx + 2 };
+    headers.forEach((h, i) => {
+      item[h] = row[i] === '' ? '' : row[i];
+    });
+    return item;
+  });
+}
+
+// --- 1. GET TREE (Categories + Articles) ---
+function getTreeData() {
+  const categories = getSheetObjects('Categories')
+    .sort((a, b) => Number(a.order_index) - Number(b.order_index));
+  const articles = getSheetObjects('Articles')
+    .sort((a, b) => Number(a.order_index) - Number(b.order_index));
+
+  return { categories: categories, articles: articles };
+}
+
+// --- 2. CREATE CATEGORY ---
+function createCategory(name, parentId) {
+  if (!name || !name.trim()) throw new Error('Category name is required.');
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Categories');
+  const existing = getSheetObjects('Categories');
+  const siblings = existing.filter(c => String(c.parent_id) === String(parentId));
+
+  const newCat = {
+    category_id: 'cat-' + Utilities.getUuid().slice(0, 8),
+    name: name.trim(),
+    parent_id: parentId || 'NULL',
+    order_index: siblings.length
+  };
+
+  sheet.appendRow([newCat.category_id, newCat.name, newCat.parent_id, newCat.order_index]);
+  return newCat;
+}
+
+// --- 3. RENAME CATEGORY ---
+function renameCategory(categoryId, newName) {
+  if (!newName || !newName.trim()) throw new Error('New name is required.');
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Categories');
+  const categories = getSheetObjects('Categories');
+  const target = categories.find(c => c.category_id === categoryId);
+  if (!target) throw new Error('Category not found.');
+
+  sheet.getRange(target._row, 2).setValue(newName.trim());
+  return { category_id: categoryId, name: newName.trim() };
+}
+
+// --- 4. DELETE CATEGORY (Safely unmaps articles, never deletes Google Docs) ---
+function deleteCategory(categoryId) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const catSheet = ss.getSheetByName('Categories');
+  const artSheet = ss.getSheetByName('Articles');
+
+  const categories = getSheetObjects('Categories');
+  const target = categories.find(c => c.category_id === categoryId);
+  if (!target) throw new Error('Category not found.');
+
+  // Move any articles in this category to UNASSIGNED
+  const articles = getSheetObjects('Articles');
+  articles.forEach(art => {
+    if (art.category_id === categoryId) {
+      artSheet.getRange(art._row, 5).setValue('UNASSIGNED');
+    }
+  });
+
+  // Promote any child subcategories to root (NULL)
+  categories.forEach(cat => {
+    if (cat.parent_id === categoryId) {
+      catSheet.getRange(cat._row, 3).setValue('NULL');
+    }
+  });
+
+  catSheet.deleteRow(target._row);
+  return { deleted: categoryId };
+}
+
+// --- 5. REGISTER GOOGLE DOC ---
+function registerArticle(docUrl, categoryId) {
+  const docId = extractDocIdFromUrl(docUrl);
+  if (!docId) throw new Error('Invalid Google Doc URL.');
+
+  const existing = getSheetObjects('Articles');
+  if (existing.some(a => a.doc_id === docId)) {
+    throw new Error('This Google Doc is already registered.');
+  }
+
+  // Fetch metadata from Level 1 (or fallback to built-in Docs check)
+  const docData = fetchFromLevel1OrFallback(docUrl, docId);
+  const siblings = existing.filter(a => a.category_id === categoryId);
+
+  const newArticle = {
+    article_id: 'art-' + Utilities.getUuid().slice(0, 8),
+    doc_id: docId,
+    doc_url: docUrl.trim(),
+    title: docData.title || 'Untitled Document',
+    category_id: categoryId || 'UNASSIGNED',
+    order_index: siblings.length,
+    status: 'ACTIVE'
+  };
+
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Articles');
+  sheet.appendRow([
+    newArticle.article_id,
+    newArticle.doc_id,
+    newArticle.doc_url,
+    newArticle.title,
+    newArticle.category_id,
+    newArticle.order_index,
+    newArticle.status
+  ]);
+
+  return newArticle;
+}
+
+// --- 6. MOVE / REORDER SINGLE ARTICLE ---
+function moveArticle(articleId, newCategoryId, newOrderIndex) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Articles');
+  const articles = getSheetObjects('Articles');
+  const target = articles.find(a => a.article_id === articleId);
+  if (!target) throw new Error('Article not found.');
+
+  if (newCategoryId !== undefined) {
+    sheet.getRange(target._row, 5).setValue(newCategoryId);
+  }
+  if (newOrderIndex !== undefined) {
+    sheet.getRange(target._row, 6).setValue(Number(newOrderIndex));
+  }
+  return { article_id: articleId, category_id: newCategoryId, order_index: newOrderIndex };
+}
+
+// --- 7. DELETE ARTICLE REFERENCE (Keeps source Google Doc untouched) ---
+function deleteArticle(articleId) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Articles');
+  const articles = getSheetObjects('Articles');
+  const target = articles.find(a => a.article_id === articleId);
+  if (!target) throw new Error('Article not found.');
+
+  sheet.deleteRow(target._row);
+  return { deleted: articleId };
+}
+
+// --- 8. BATCH REORDER TREE ---
+function reorderTree(updatedCategories, updatedArticles) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const catSheet = ss.getSheetByName('Categories');
+  const artSheet = ss.getSheetByName('Articles');
+
+  const currentCats = getSheetObjects('Categories');
+  updatedCategories.forEach(u => {
+    const match = currentCats.find(c => c.category_id === u.category_id);
+    if (match) {
+      catSheet.getRange(match._row, 3, 1, 2).setValues([[u.parent_id, Number(u.order_index)]]);
+    }
+  });
+
+  const currentArts = getSheetObjects('Articles');
+  updatedArticles.forEach(u => {
+    const match = currentArts.find(a => a.article_id === u.article_id);
+    if (match) {
+      artSheet.getRange(match._row, 5, 1, 2).setValues([[u.category_id, Number(u.order_index)]]);
+    }
+  });
+
+  return { updated: true };
+}
+
+// --- 9. GET LIVE ARTICLE CONTENT ---
+function getLiveArticle(articleId) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Articles');
+  const articles = getSheetObjects('Articles');
+  const article = articles.find(a => a.article_id === articleId);
+  if (!article) throw new Error('Article not found in CMS.');
+
+  try {
+    const live = fetchFromLevel1OrFallback(article.doc_url, article.doc_id);
+
+    // Sync latest title and ACTIVE status back to Sheets if changed
+    if (live.title && (live.title !== article.title || article.status !== 'ACTIVE')) {
+      sheet.getRange(article._row, 4).setValue(live.title);
+      sheet.getRange(article._row, 7).setValue('ACTIVE');
+      article.title = live.title;
+      article.status = 'ACTIVE';
+    }
+
+    return { article: article, content: live.content, metadata: live.metadata };
+  } catch (err) {
+    sheet.getRange(article._row, 7).setValue('ERROR');
+    throw new Error('Source Google Doc is unavailable or restricted: ' + err.message);
+  }
+}
+
+// --- Helper: Extract Doc ID from URL ---
+function extractDocIdFromUrl(url) {
+  const match = String(url).match(/\/document\/d\/([a-zA-Z0-9-_]+)/);
+  return match ? match[1] : null;
+}
+
+// --- Helper: Calls Level 1 API if configured, otherwise reads Google Doc directly ---
+function fetchFromLevel1OrFallback(docUrl, docId) {
+  if (LEVEL1_API_URL) {
+    const response = UrlFetchApp.fetch(LEVEL1_API_URL, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ url: docUrl }),
+      muteHttpExceptions: true
+    });
+    const json = JSON.parse(response.getContentText());
+    if (response.getResponseCode() !== 200 || json.error) {
+      throw new Error(json.error || 'Level 1 extraction failed.');
+    }
+    return json;
+  }
+
+  // Built-in fallback so you can test immediately before Level 1 is deployed
+  const file = DriveApp.getFileById(docId);
+  const title = file.getName();
+  const docJson = Docs.Documents.get(docId);
+
+  return {
+    title: title,
+    metadata: {
+      docId: docId,
+      docUrl: docUrl,
+      title: title,
+      createdDate: file.getDateCreated().toISOString(),
+      lastModifiedDate: file.getLastUpdated().toISOString()
+    },
+    content: docJson
+  };
+}
