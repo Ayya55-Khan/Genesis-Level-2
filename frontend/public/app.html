@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TW-CMS</title>
+  <script src="renderer.js"></script>
+  <style>
+    /* ── Shared Variables (Portal defaults) ── */
+    :root {
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --sidebar-bg: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-light: #eff6ff;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --success: #16a34a;
+      --success-bg: #f0fdf4;
+    }
+
+    body.view-workspace {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    body.view-portal { line-height: 1.6; }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    body.view-portal header {
+      background: var(--bg);
+      padding: 0.75rem 1.5rem;
+      gap: 1rem;
+    }
+
+    .brand { font-weight: 700; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem; }
+    body.view-portal .brand { color: var(--text); text-decoration: none; }
+    .badge { background: #dbeafe; color: var(--primary); font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px; }
+    body.view-portal .badge { background: var(--primary-light); font-weight: 600; }
+
+    .nav-links a {
+      text-decoration: none;
+      background: var(--primary);
+      color: #fff;
+      padding: 0.45rem 0.9rem;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+    .nav-links a:hover { background: var(--primary-hover); }
+
+    .header-left { display: flex; align-items: center; gap: 0.75rem; }
+    .search-box { flex: 1; max-width: 360px; }
+    .search-box input {
+      width: 100%;
+      padding: 0.45rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.88rem;
+      background: var(--sidebar-bg);
+    }
+    .search-box input:focus { outline: 2px solid #93c5fd; background: #fff; }
+    .header-right a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 500;
+      padding: 0.4rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .header-right a:hover { background: var(--sidebar-bg); color: var(--text); }
+    #menu-toggle {
+      display: none;
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.35rem 0.6rem;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+
+    #status-banner {
+      display: none;
+      padding: 0.75rem 1.5rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+      border-bottom: 1px solid var(--border);
+    }
+    #status-banner.error   { display: block; background: var(--danger-bg); color: var(--danger); }
+    #status-banner.success { display: block; background: var(--success-bg); color: var(--success); }
+
+    #workspace-view main {
+      max-width: 1400px;
+      margin: 1.5rem auto;
+      padding: 0 1.5rem;
+      display: grid;
+      grid-template-columns: 340px 1fr 1.1fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+    @media (max-width: 1100px) {
+      #workspace-view main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .card h2 { margin: 0 0 0.25rem; font-size: 1.05rem; }
+    .card p.subtitle { margin: 0 0 1rem; font-size: 0.85rem; color: var(--muted); }
+    .stack { display: flex; flex-direction: column; gap: 1.25rem; }
+
+    label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.3rem; color: #334155; }
+    input, select {
+      width: 100%;
+      padding: 0.55rem 0.7rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.9rem;
+      margin-bottom: 0.85rem;
+      background: #fff;
+    }
+    input:focus, select:focus { outline: 2px solid #93c5fd; border-color: var(--primary); }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 0.5rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      transition: background 0.15s;
+    }
+    button:hover { background: #f1f5f9; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); width: 100%; padding: 0.6rem; }
+    button.btn-primary:hover { background: var(--primary-hover); }
+    button.btn-sm { padding: 0.22rem 0.48rem; font-size: 0.76rem; }
+    button.btn-danger { color: var(--danger); border-color: #fecaca; }
+    button.btn-danger:hover { background: var(--danger-bg); }
+
+    .tree-category { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 0.75rem; background: #fcfcfd; }
+    .tree-cat-header {
+      padding: 0.6rem 0.75rem;
+      background: #f1f5f9;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      border-radius: 8px 8px 0 0;
+    }
+    .tree-cat-title { font-weight: 600; font-size: 0.9rem; }
+    .tree-subcat { margin: 0.5rem 0.5rem 0.5rem 1.25rem; border-left: 2px solid #cbd5e1; padding-left: 0.5rem; }
+    .tree-actions { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+
+    .article-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.5rem 0.75rem;
+      border-bottom: 1px solid #f1f5f9;
+      gap: 0.5rem;
+      font-size: 0.88rem;
+    }
+    .article-row:last-child { border-bottom: none; }
+    .article-title { font-weight: 500; word-break: break-word; }
+    .status-pill { font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; font-weight: 600; margin-left: 0.35rem; }
+    .status-ACTIVE { background: var(--success-bg); color: var(--success); }
+    .status-ERROR  { background: var(--danger-bg);  color: var(--danger); }
+
+    #preview-pane { min-height: 450px; }
+    .preview-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: #f8fafc;
+      padding: 0.6rem 0.8rem;
+      border-radius: 6px;
+      margin-bottom: 1rem;
+      border: 1px solid var(--border);
+    }
+
+    #workspace-view .doc-body h1 { font-size: 1.65rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; margin-top: 1.2rem; }
+    #workspace-view .doc-body h2 { font-size: 1.3rem; margin-top: 1.1rem; }
+    #workspace-view .doc-body h3 { font-size: 1.1rem; margin-top: 1rem; }
+    #workspace-view .doc-body p  { margin: 0.65rem 0; color: #1e293b; }
+    #workspace-view .doc-body ul, #workspace-view .doc-body ol { padding-left: 1.4rem; margin: 0.6rem 0; }
+    #workspace-view .doc-body li { margin: 0.25rem 0; }
+    #workspace-view .doc-body a  { color: var(--primary); text-decoration: underline; }
+    #workspace-view .doc-body img { max-width: 100%; height: auto; border-radius: 6px; margin: 0.75rem 0; border: 1px solid var(--border); }
+    #workspace-view .doc-body table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.88rem; }
+    #workspace-view .doc-body th, #workspace-view .doc-body td { border: 1px solid var(--border); padding: 0.5rem 0.65rem; text-align: left; }
+    #workspace-view .doc-body th { background: #f1f5f9; font-weight: 600; }
+
+    #portal-view .doc-body h1 { font-size: 1.95rem; line-height: 1.25; margin: 0 0 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); scroll-margin-top: 80px; }
+    #portal-view .doc-body h2 { font-size: 1.45rem; margin: 2rem 0 0.75rem; scroll-margin-top: 80px; }
+    #portal-view .doc-body h3 { font-size: 1.18rem; margin: 1.5rem 0 0.5rem; scroll-margin-top: 80px; }
+    #portal-view .doc-body h4, #portal-view .doc-body h5, #portal-view .doc-body h6 { margin: 1.25rem 0 0.4rem; scroll-margin-top: 80px; }
+    #portal-view .doc-body p  { margin: 0.85rem 0; color: #1e293b; }
+    #portal-view .doc-body ul, #portal-view .doc-body ol { padding-left: 1.5rem; margin: 0.85rem 0; }
+    #portal-view .doc-body li { margin: 0.35rem 0; }
+    #portal-view .doc-body a  { color: var(--primary); text-decoration: underline; }
+    #portal-view .doc-body img { max-width: 100%; height: auto; border-radius: 8px; margin: 1rem 0; border: 1px solid var(--border); }
+    #portal-view .doc-body table { width: 100%; border-collapse: collapse; margin: 1.25rem 0; font-size: 0.92rem; }
+    #portal-view .doc-body th, #portal-view .doc-body td { border: 1px solid var(--border); padding: 0.6rem 0.75rem; text-align: left; }
+    #portal-view .doc-body th { background: var(--sidebar-bg); font-weight: 600; }
+
+    .portal-layout {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr) 230px;
+      min-height: calc(100vh - 57px);
+      max-width: 1480px;
+      margin: 0 auto;
+    }
+
+    aside.sidebar-left {
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      overflow-y: auto;
+      height: calc(100vh - 57px);
+      position: sticky;
+      top: 57px;
+    }
+    .tree-group { margin-bottom: 0.5rem; }
+    .tree-cat-btn {
+      width: 100%;
+      background: none;
+      border: none;
+      text-align: left;
+      padding: 0.4rem 0.5rem;
+      font-weight: 600;
+      font-size: 0.88rem;
+      color: #334155;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      border-radius: 6px;
+    }
+    .tree-cat-btn:hover { background: #e2e8f0; }
+    .tree-caret { font-size: 0.7rem; transition: transform 0.15s; display: inline-block; }
+    .tree-group.collapsed .tree-caret { transform: rotate(-90deg); }
+    .tree-group.collapsed .tree-children { display: none; }
+    .tree-children { padding-left: 0.85rem; margin-top: 0.15rem; border-left: 1px solid #cbd5e1; margin-left: 0.65rem; }
+
+    .tree-article-link {
+      display: block;
+      padding: 0.38rem 0.65rem;
+      margin: 0.15rem 0;
+      font-size: 0.86rem;
+      color: #475569;
+      text-decoration: none;
+      border-radius: 6px;
+      word-break: break-word;
+    }
+    .tree-article-link:hover { background: #e2e8f0; color: var(--text); }
+    .tree-article-link.active { background: var(--primary-light); color: var(--primary); font-weight: 600; }
+
+    main.article-pane { padding: 2rem 3rem; max-width: 860px; width: 100%; }
+    .breadcrumbs {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      align-items: center;
+    }
+    .breadcrumbs span.sep { color: #cbd5e1; }
+
+    .landing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+    .landing-card { border: 1px solid var(--border); border-radius: 8px; padding: 1.1rem; background: var(--sidebar-bg); }
+    .landing-card h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+    .landing-card p  { margin: 0 0 0.75rem; font-size: 0.85rem; color: var(--muted); }
+    .landing-card a  { font-size: 0.85rem; color: var(--primary); text-decoration: none; font-weight: 600; }
+
+    .error-box { background: var(--danger-bg); border: 1px solid #fecaca; color: var(--danger); padding: 1rem 1.25rem; border-radius: 8px; font-size: 0.92rem; }
+
+    .prev-next-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .nav-card { border: 1px solid var(--border); border-radius: 8px; padding: 0.85rem 1rem; text-decoration: none; color: var(--text); transition: border-color 0.15s, background 0.15s; }
+    .nav-card:hover { border-color: var(--primary); background: var(--sidebar-bg); }
+    .nav-card.next { text-align: right; }
+    .nav-card small  { display: block; color: var(--muted); font-size: 0.78rem; }
+    .nav-card strong { font-size: 0.92rem; color: var(--primary); }
+
+    aside.sidebar-right { padding: 2rem 1.25rem 2rem 0; height: calc(100vh - 57px); position: sticky; top: 57px; overflow-y: auto; }
+    .toc-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: var(--muted); margin-bottom: 0.65rem; }
+    .toc-list { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--border); }
+    .toc-list li a { display: block; padding: 0.25rem 0 0.25rem 0.75rem; font-size: 0.82rem; color: var(--muted); text-decoration: none; }
+    .toc-list li a:hover { color: var(--primary); }
+    .toc-list li.toc-h3 a { padding-left: 1.4rem; }
+
+    @media (max-width: 1100px) {
+      .portal-layout { grid-template-columns: 260px minmax(0, 1fr); }
+      aside.sidebar-right { display: none; }
+    }
+    @media (max-width: 768px) {
+      #menu-toggle { display: inline-block; }
+      .portal-layout { grid-template-columns: 1fr; }
+      aside.sidebar-left { display: none; position: fixed; left: 0; right: 0; top: 57px; z-index: 15; height: calc(100vh - 57px); }
+      aside.sidebar-left.open { display: block; }
+      main.article-pane { padding: 1.5rem 1.25rem; }
+      .prev-next-nav { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ════════════════════════════════════════════
+       WORKSPACE VIEW
+  ════════════════════════════════════════════ -->
+  <div id="workspace-view" style="display:none;">
+    <header>
+      <div class="brand">
+        <span>TW-CMS Author Workspace</span>
+        <span class="badge">User Portal</span>
+      </div>
+      <nav class="nav-links">
+        <a href="/knowledge">Open Knowledge Portal &rarr;</a>
+      </nav>
+    </header>
+
+    <div id="status-banner"></div>
+
+    <main>
+      <!-- COLUMN 1: Registration & Category Creation -->
+      <div class="stack">
+          <h2>1. Register Google Doc</h2>
+          <p class="subtitle">Paste a Google Doc link to add it to the CMS without duplicating content.</p>
+          <form id="register-doc-form">
+            <label for="doc-url">Google Doc URL</label>
+            <input type="url" id="doc-url" placeholder="https://docs.google.com/document/d/..." required />
+
+            <label for="doc-category">Assign to Category</label>
+            <select id="doc-category">
+              <option value="UNASSIGNED">Unassigned</option>
+            </select>
+
+            <button type="submit" class="btn-primary" id="btn-register">Register Document</button>
+          </form>
+        </section>
+
+        <section class="card">
+          <h2>2. Create Category</h2>
+          <p class="subtitle">Build folders and subfolders for your documentation tree.</p>
+          <form id="create-cat-form">
+            <label for="cat-name">Category Name</label>
+            <input type="text" id="cat-name" placeholder="e.g., Getting Started" required />
+
+            <label for="cat-parent">Parent Category (Optional)</label>
+            <select id="cat-parent">
+              <option value="NULL">None (Top-Level Category)</option>
+            </select>
+
+            <button type="submit" class="btn-primary" id="btn-create-cat">Add Category</button>
+          </form>
+        </section>
+      </div>
+
+      <!-- COLUMN 2: Content Tree -->
+      <section class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+          <h2>3. Content Tree &amp; Mapping</h2>
+          <button type="button" class="btn-sm" id="btn-refresh-tree">&#8635; Refresh</button>
+        </div>
+        <p class="subtitle">Reorder items, move articles between categories, or preview live content.</p>
+        <div id="tree-container">Loading content tree...</div>
+      </section>
+
+      <!-- COLUMN 3: Live Article Preview -->
+      <section class="card" id="preview-pane">
+        <h2>4. Live Article Preview</h2>
+        <p class="subtitle">Renders live Google Docs content with standardized Knowledge Portal styling.</p>
+        <div id="preview-content">
+          <p style="color: var(--muted); font-size: 0.9rem;">Click <strong>Preview</strong> on any registered document in the content tree to inspect how it will look to readers.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ════════════════════════════════════════════
+       PORTAL VIEW
+  ════════════════════════════════════════════ -->
+  <div id="portal-view" style="display:none;">
+    <header>
+      <div class="header-left">
+        <button id="menu-toggle" aria-label="Toggle Navigation">&#9776;</button>
+        <a href="/knowledge" class="brand" id="portal-home-link">
+          <span>TW-CMS Docs</span>
+          <span class="badge">Knowledge Portal</span>
+        </a>
+      </div>
+
+      <div class="search-box">
+        <input type="search" id="search-input" placeholder="Filter articles by title..." />
+      </div>
+
+      <div class="header-right">
+        <a href="/workspace">&larr; Author Workspace</a>
+      </div>
+    </header>
+
+    <div class="portal-layout">
+      <aside class="sidebar-left" id="sidebar-left">
+        <div id="nav-tree">Loading documentation...</div>
+      </aside>
+
+      <main class="article-pane">
+        <nav class="breadcrumbs" id="breadcrumbs"></nav>
+        <article id="article-container" class="doc-body"></article>
+        <nav class="prev-next-nav" id="prev-next-nav"></nav>
+      </main>
+
+      <aside class="sidebar-right">
+        <div class="toc-title">On This Page</div>
+        <ul class="toc-list" id="toc-list">
+          <li style="padding-left:0.75rem; font-size:0.82rem; color:var(--muted);">Select an article</li>
+        </ul>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // ============================================================
+    // VIEW ROUTER
+    // ============================================================
+    function getView() {
+      return window.location.pathname.startsWith('/knowledge') ? 'portal' : 'workspace';
+    }
+
+    function initApp() {
+      const view = getView();
+      if (view === 'workspace') {
+        document.body.classList.add('view-workspace');
+        document.title = 'TW-CMS — Author Workspace (User Portal)';
+        document.getElementById('workspace-view').style.display = 'block';
+        registerWorkspaceEvents();
+        loadTree();
+      } else {
+        document.body.classList.add('view-portal');
+        document.title = 'TW-CMS — Knowledge Portal';
+        document.getElementById('portal-view').style.display = 'block';
+        registerPortalEvents();
+        initPortal();
+      }
+    }
+
+    // ============================================================
+    // SHARED UTILITY
+    // ============================================================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // ============================================================
+    // API HELPERS — same-origin REST calls, session cookie auto-included
+    // ============================================================
+    async function apiGet(url) {
+      const res  = await fetch(url, { credentials: 'same-origin' });
+      if (res.status === 401) throw new Error('Unauthenticated. Please sign in.');
+      if (res.status === 403) throw new Error('You do not have permission to perform this action.');
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || 'Request failed');
+      return json.data;
+    }
+
+    async function apiPost(url, payload) {
+      const res  = await fetch(url, {
+        method:      'POST',
+        credentials: 'same-origin',
+        headers:     { 'Content-Type': 'application/json' },
+        body:        JSON.stringify(payload)
+      });
+      if (res.status === 401) throw new Error('Unauthenticated. Please sign in.');
+      if (res.status === 403) throw new Error('You do not have permission to perform this action.');
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || 'Action failed');
+      return json.data;
+    }
+
+    async function apiPatch(url, payload) {
+      const res  = await fetch(url, {
+        method:      'PATCH',
+        credentials: 'same-origin',
+        headers:     { 'Content-Type': 'application/json' },
+        body:        JSON.stringify(payload)
+      });
+      if (res.status === 401) throw new Error('Unauthenticated. Please sign in.');
+      if (res.status === 403) throw new Error('You do not have permission to perform this action.');
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || 'Action failed');
+      return json.data;
+    }
+
+    async function apiDelete(url) {
+      const res  = await fetch(url, { method: 'DELETE', credentials: 'same-origin' });
+      if (res.status === 401) throw new Error('Unauthenticated. Please sign in.');
+      if (res.status === 403) throw new Error('You do not have permission to perform this action.');
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || 'Action failed');
+      return json.data;
+    }
+
+
+    // ============================================================
+    // WORKSPACE JS
+    // ============================================================
+    let wsState = { categories: [], articles: [] };
+
+    function showBanner(message, type = 'success') {
+      const banner = document.getElementById('status-banner');
+      banner.textContent = message;
+      banner.className = type;
+      if (type === 'success') setTimeout(() => { banner.style.display = 'none'; }, 4000);
+    }
+
+    async function loadTree() {
+      const container = document.getElementById('tree-container');
+      try {
+        wsState = await apiGet('/api/tree');
+        populateCategoryDropdowns();
+        renderTree();
+      } catch (err) {
+        container.innerHTML = `<p style="color:var(--danger); font-size:0.9rem;">${escapeHtml(err.message)}</p>`;
+        showBanner(err.message, 'error');
+      }
+    }
+
+    function populateCategoryDropdowns() {
+      const docSelect    = document.getElementById('doc-category');
+      const parentSelect = document.getElementById('cat-parent');
+      docSelect.innerHTML    = '<option value="UNASSIGNED">Unassigned</option>';
+      parentSelect.innerHTML = '<option value="NULL">None (Top-Level Category)</option>';
+      wsState.categories.forEach(cat => {
+        const prefix = cat.parent_id && cat.parent_id !== 'NULL' ? '↳ ' : '';
+        docSelect.innerHTML    += `<option value="${escapeHtml(cat.category_id)}">${prefix}${escapeHtml(cat.name)}</option>`;
+        if (!cat.parent_id || cat.parent_id === 'NULL') {
+          parentSelect.innerHTML += `<option value="${escapeHtml(cat.category_id)}">${escapeHtml(cat.name)}</option>`;
+        }
+      });
+    }
+
+    function renderTree() {
+      const container      = document.getElementById('tree-container');
+      const rootCategories = wsState.categories.filter(c => !c.parent_id || c.parent_id === 'NULL');
+      let html = '';
+      rootCategories.forEach((cat, idx) => {
+        html += renderCategoryBlock(cat, idx, rootCategories.length, false);
+      });
+      const unassigned = wsState.articles.filter(a => !a.category_id || a.category_id === 'UNASSIGNED');
+      html += `
+        <div class="tree-category">
+          <div class="tree-cat-header">
+            <span class="tree-cat-title">Unassigned Documents (${unassigned.length})</span>
+          </div>
+          <div>
+            ${unassigned.length
+              ? unassigned.map((art, i) => renderArticleRow(art, i, unassigned.length)).join('')
+              : '<div class="article-row" style="color:var(--muted);">No unassigned documents</div>'}
+          </div>
+        </div>`;
+      container.innerHTML = html;
+    }
+
+    function renderCategoryBlock(cat, index, totalSiblings, isSubcategory) {
+      const catArticles  = wsState.articles.filter(a => a.category_id === cat.category_id);
+      const subCategories = wsState.categories.filter(c => c.parent_id === cat.category_id);
+      return `
+        <div class="${isSubcategory ? 'tree-subcat' : 'tree-category'}">
+          <div class="tree-cat-header">
+            <span class="tree-cat-title">${isSubcategory ? '↳ ' : ''}${escapeHtml(cat.name)}</span>
+            <div class="tree-actions">
+              <button class="btn-sm" title="Move Up"
+                data-action="moveCat" data-id="${escapeHtml(cat.category_id)}" data-dir="-1"
+                ${index === 0 ? 'disabled' : ''}>&uarr;</button>
+              <button class="btn-sm" title="Move Down"
+                data-action="moveCat" data-id="${escapeHtml(cat.category_id)}" data-dir="1"
+                ${index === totalSiblings - 1 ? 'disabled' : ''}>&darr;</button>
+              <button class="btn-sm"
+                data-action="renameCat" data-id="${escapeHtml(cat.category_id)}">Rename</button>
+              <button class="btn-sm btn-danger"
+                data-action="deleteCat" data-id="${escapeHtml(cat.category_id)}">Delete</button>
+            </div>
+          </div>
+          <div>
+            ${catArticles.map((art, i) => renderArticleRow(art, i, catArticles.length)).join('')}
+            ${subCategories.map((sub, i) => renderCategoryBlock(sub, i, subCategories.length, true)).join('')}
+            ${!catArticles.length && !subCategories.length
+              ? '<div class="article-row" style="color:var(--muted);">Empty category</div>' : ''}
+          </div>
+        </div>`;
+    }
+
+    function renderArticleRow(art, index, totalSiblings) {
+      return `
+        <div class="article-row">
+          <div>
+            <span class="article-title">${escapeHtml(art.title)}</span>
+            <span class="status-pill status-${escapeHtml(art.status)}">${escapeHtml(art.status)}</span>
+          </div>
+          <div class="tree-actions">
+            <button class="btn-sm" title="Move Up"
+              data-action="moveArt" data-id="${escapeHtml(art.article_id)}" data-dir="-1"
+              ${index === 0 ? 'disabled' : ''}>&uarr;</button>
+            <button class="btn-sm" title="Move Down"
+              data-action="moveArt" data-id="${escapeHtml(art.article_id)}" data-dir="1"
+              ${index === totalSiblings - 1 ? 'disabled' : ''}>&darr;</button>
+            <button class="btn-sm"
+              data-action="moveArtCat" data-id="${escapeHtml(art.article_id)}">Move</button>
+            <button class="btn-sm"
+              data-action="previewArt" data-id="${escapeHtml(art.article_id)}">Preview</button>
+            <button class="btn-sm btn-danger"
+              data-action="deleteArt" data-id="${escapeHtml(art.article_id)}">Remove</button>
+          </div>
+        </div>`;
+    }
+
+    // Single delegated listener on tree-container — no inline onclick with raw strings
+    function registerWorkspaceEvents() {
+      document.getElementById('btn-refresh-tree').addEventListener('click', loadTree);
+
+      document.getElementById('tree-container').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const { action, id, dir } = btn.dataset;
+        if (action === 'moveCat')    await moveCategory(id, Number(dir));
+        if (action === 'renameCat')  await handleRenameCategory(id);
+        if (action === 'deleteCat')  await handleDeleteCategory(id);
+        if (action === 'moveArt')    await reorderArticle(id, Number(dir));
+        if (action === 'moveArtCat') await handleMoveArticleCategory(id);
+        if (action === 'previewArt') await previewArticle(id);
+        if (action === 'deleteArt')  await handleDeleteArticle(id);
+      });
+
+      document.getElementById('register-doc-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn        = document.getElementById('btn-register');
+        const docUrl     = document.getElementById('doc-url').value;
+        const categoryId = document.getElementById('doc-category').value;
+        btn.disabled = true; btn.textContent = 'Validating & Registering...';
+        try {
+          await apiPost('/api/articles', { doc_url: docUrl, category_id: categoryId });
+          document.getElementById('doc-url').value = '';
+          showBanner('Google Doc registered successfully!');
+          await loadTree();
+        } catch (err) { showBanner(err.message, 'error'); }
+        finally { btn.disabled = false; btn.textContent = 'Register Document'; }
+      });
+
+      document.getElementById('create-cat-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn      = document.getElementById('btn-create-cat');
+        const name     = document.getElementById('cat-name').value;
+        const parentId = document.getElementById('cat-parent').value;
+        btn.disabled = true; btn.textContent = 'Creating...';
+        try {
+          await apiPost('/api/categories', { name, parent_id: parentId });
+          document.getElementById('cat-name').value = '';
+          showBanner('Category created!');
+          await loadTree();
+        } catch (err) { showBanner(err.message, 'error'); }
+        finally { btn.disabled = false; btn.textContent = 'Add Category'; }
+      });
+    }
+
+    async function handleRenameCategory(catId) {
+      const cat     = wsState.categories.find(c => c.category_id === catId);
+      const newName = prompt('Enter new category name:', cat ? cat.name : '');
+      if (!newName || (cat && newName.trim() === cat.name)) return;
+      try {
+        await apiPatch(`/api/categories/${catId}`, { name: newName });
+        showBanner('Category renamed.');
+        await loadTree();
+      } catch (err) { showBanner(err.message, 'error'); }
+    }
+
+    async function handleDeleteCategory(catId) {
+      if (!confirm('Delete this category? Articles inside will move to Unassigned (your Google Docs will NOT be deleted).')) return;
+      try {
+        await apiDelete(`/api/categories/${catId}`);
+        showBanner('Category deleted.');
+        await loadTree();
+      } catch (err) { showBanner(err.message, 'error'); }
+    }
+
+    async function handleDeleteArticle(articleId) {
+      if (!confirm('Remove this article from the CMS? (Your original Google Doc will stay safe in Google Drive.)')) return;
+      try {
+        await apiDelete(`/api/articles/${articleId}`);
+        showBanner('Article removed from CMS.');
+        await loadTree();
+      } catch (err) { showBanner(err.message, 'error'); }
+    }
+
+    async function handleMoveArticleCategory(articleId) {
+      const choices = ['UNASSIGNED: Unassigned', ...wsState.categories.map(c => `${c.category_id}: ${c.name}`)].join('\n');
+      const input   = prompt(`Copy & paste the target Category ID from below:\n\n${choices}`);
+      if (!input) return;
+      const targetCatId = input.split(':')[0].trim();
+      try {
+        await apiPost(`/api/articles/${articleId}/move`, { category_id: targetCatId });
+        showBanner('Article moved!');
+        await loadTree();
+      } catch (err) { showBanner(err.message, 'error'); }
+    }
+
+    async function moveCategory(catId, direction) {
+      const target   = wsState.categories.find(c => c.category_id === catId);
+      const siblings = wsState.categories.filter(c => (c.parent_id || 'NULL') === (target.parent_id || 'NULL'));
+      const idx      = siblings.findIndex(c => c.category_id === catId);
+      const swapIdx  = idx + direction;
+      if (swapIdx < 0 || swapIdx >= siblings.length) return;
+      [siblings[idx], siblings[swapIdx]] = [siblings[swapIdx], siblings[idx]];
+      const updates = siblings.map((c, i) => ({ category_id: c.category_id, parent_id: c.parent_id || 'NULL', order_index: i }));
+      try {
+        await apiPost('/api/reorder', { categories: updates, articles: [] });
+        await loadTree();
+      } catch (err) { showBanner(err.message, 'error'); }
+    }
+
+    async function reorderArticle(articleId, direction) {
+      const target   = wsState.articles.find(a => a.article_id === articleId);
+      const siblings = wsState.articles.filter(a => a.category_id === target.category_id);
+      const idx      = siblings.findIndex(a => a.article_id === articleId);
+      const swapIdx  = idx + direction;
+      if (swapIdx < 0 || swapIdx >= siblings.length) return;
+      [siblings[idx], siblings[swapIdx]] = [siblings[swapIdx], siblings[idx]];
+      const updates = siblings.map((a, i) => ({ article_id: a.article_id, category_id: a.category_id, order_index: i }));
+      try {
+        await apiPost('/api/reorder', { categories: [], articles: updates });
+        await loadTree();
+      } catch (err) { showBanner(err.message, 'error'); }
+    }
+
+    async function previewArticle(articleId) {
+      const previewEl = document.getElementById('preview-content');
+      previewEl.innerHTML = '<p style="color:var(--muted);">Fetching live content from Google Docs...</p>';
+      try {
+        const data         = await apiGet(`/api/articles/${articleId}`);
+        const renderedHtml = renderGoogleDocToHtml(data.content);
+        const meta         = document.createElement('div');
+        meta.className     = 'preview-meta';
+        const titleSpan    = document.createElement('strong');
+        titleSpan.textContent = 'Title: ';
+        const titleText    = document.createTextNode(data.article.title + ' ');
+        const sep          = document.createTextNode(' | ');
+        const link         = document.createElement('a');
+        link.href          = data.article.doc_url;
+        link.target        = '_blank';
+        link.rel           = 'noopener noreferrer';
+        link.textContent   = 'Open Source Google Doc ↗';
+        meta.append(titleSpan, titleText, sep, link);
+        const body         = document.createElement('div');
+        body.className     = 'doc-body';
+        body.innerHTML     = renderedHtml;
+        previewEl.innerHTML = '';
+        previewEl.append(meta, body);
+        await loadTree();
+      } catch (err) {
+        previewEl.innerHTML = `<p style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
+        showBanner(err.message, 'error');
+        await loadTree();
+      }
+    }
+
+
+    // ============================================================
+    // PORTAL JS
+    // ============================================================
+    let portalState = { categories: [], articles: [], orderedArticles: [] };
+
+    async function initPortal() {
+      try {
+        const data = await apiGet('/api/tree');
+        portalState.categories      = data.categories || [];
+        portalState.articles        = data.articles   || [];
+        portalState.orderedArticles = flattenOrderedArticles();
+        renderSidebarTree();
+        const articleId = new URLSearchParams(window.location.search).get('article');
+        if (articleId) await loadArticle(articleId, false);
+        else renderLandingPage();
+      } catch (err) {
+        document.getElementById('nav-tree').innerHTML =
+          `<p style="color:var(--danger); font-size:0.85rem;">${escapeHtml(err.message)}</p>`;
+        document.getElementById('article-container').innerHTML =
+          `<div class="error-box">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function flattenOrderedArticles() {
+      const result   = [];
+      const rootCats = portalState.categories.filter(c => !c.parent_id || c.parent_id === 'NULL');
+      function traverse(catId) {
+        portalState.articles.filter(a => a.category_id === catId).forEach(a => result.push(a));
+        portalState.categories.filter(c => c.parent_id === catId).forEach(s => traverse(s.category_id));
+      }
+      rootCats.forEach(r => traverse(r.category_id));
+      portalState.articles.filter(a => !a.category_id || a.category_id === 'UNASSIGNED').forEach(a => result.push(a));
+      return result;
+    }
+
+    function renderSidebarTree(activeArticleId = null) {
+      const container = document.getElementById('nav-tree');
+      const rootCats  = portalState.categories.filter(c => !c.parent_id || c.parent_id === 'NULL');
+      let html = '';
+
+      function buildCatNode(cat) {
+        const catArticles = portalState.articles.filter(a => a.category_id === cat.category_id);
+        const subCats     = portalState.categories.filter(c => c.parent_id === cat.category_id);
+        if (!catArticles.length && !subCats.length) return '';
+        return `
+          <div class="tree-group" data-cat-id="${escapeHtml(cat.category_id)}">
+            <button type="button" class="tree-cat-btn" data-action="toggleCat">
+              <span class="tree-caret">&#9662;</span>
+              <span>${escapeHtml(cat.name)}</span>
+            </button>
+            <div class="tree-children">
+              ${catArticles.map(art => `
+                <a href="/knowledge?article=${escapeHtml(art.article_id)}"
+                   class="tree-article-link ${art.article_id === activeArticleId ? 'active' : ''}"
+                   data-title="${escapeHtml(art.title.toLowerCase())}"
+                   data-article-id="${escapeHtml(art.article_id)}">
+                  ${escapeHtml(art.title)}
+                </a>`).join('')}
+              ${subCats.map(sub => buildCatNode(sub)).join('')}
+            </div>
+          </div>`;
+      }
+
+      rootCats.forEach(cat => { html += buildCatNode(cat); });
+
+      const unassigned = portalState.articles.filter(a => !a.category_id || a.category_id === 'UNASSIGNED');
+      if (unassigned.length) {
+        html += `
+          <div class="tree-group">
+            <button type="button" class="tree-cat-btn" data-action="toggleCat">
+              <span class="tree-caret">&#9662;</span>
+              <span>General</span>
+            </button>
+            <div class="tree-children">
+              ${unassigned.map(art => `
+                <a href="/knowledge?article=${escapeHtml(art.article_id)}"
+                   class="tree-article-link ${art.article_id === activeArticleId ? 'active' : ''}"
+                   data-title="${escapeHtml(art.title.toLowerCase())}"
+                   data-article-id="${escapeHtml(art.article_id)}">
+                  ${escapeHtml(art.title)}
+                </a>`).join('')}
+            </div>
+          </div>`;
+      }
+
+      container.innerHTML = html || '<p style="font-size:0.85rem; color:var(--muted);">No articles published yet.</p>';
+    }
+
+    function renderLandingPage() {
+      document.title = 'TW-CMS — Knowledge Portal';
+      document.getElementById('breadcrumbs').innerHTML  = '<span>Home</span>';
+      document.getElementById('prev-next-nav').innerHTML = '';
+      document.getElementById('toc-list').innerHTML =
+        '<li style="padding-left:0.75rem; font-size:0.82rem; color:var(--muted);">Select an article</li>';
+
+      const rootCats = portalState.categories.filter(c => !c.parent_id || c.parent_id === 'NULL');
+      const grid     = document.createElement('div');
+      grid.className = 'landing-grid';
+
+      rootCats.forEach(cat => {
+        const firstArt = portalState.articles.find(a => a.category_id === cat.category_id);
+        const count    = portalState.articles.filter(a => a.category_id === cat.category_id).length;
+        const card     = document.createElement('div');
+        card.className = 'landing-card';
+        const h3       = document.createElement('h3');
+        h3.textContent = cat.name;
+        const p        = document.createElement('p');
+        p.textContent  = `${count} ${count === 1 ? 'article' : 'articles'} available`;
+        card.append(h3, p);
+        if (firstArt) {
+          const a           = document.createElement('a');
+          a.href            = `/knowledge?article=${firstArt.article_id}`;
+          a.textContent     = 'Start reading →';
+          a.dataset.articleId = firstArt.article_id;
+          card.append(a);
+        } else {
+          const s           = document.createElement('span');
+          s.style.cssText   = 'font-size:0.82rem; color:var(--muted);';
+          s.textContent     = 'Coming soon';
+          card.append(s);
+        }
+        grid.append(card);
+      });
+
+      const container   = document.getElementById('article-container');
+      container.innerHTML = '';
+      const h1          = document.createElement('h1');
+      h1.textContent    = 'Knowledge Portal';
+      const intro       = document.createElement('p');
+      intro.textContent = 'Browse our live documentation synced directly from Google Workspace. Select a topic from the left navigation tree or choose a category below to get started.';
+      container.append(h1, intro, grid);
+    }
+
+    async function loadArticle(articleId, pushHistory = true) {
+      const container     = document.getElementById('article-container');
+      container.innerHTML = '<p style="color:var(--muted);">Loading live article...</p>';
+
+      if (pushHistory) {
+        const url = new URL(window.location);
+        url.searchParams.set('article', articleId);
+        window.history.pushState({ articleId }, '', url);
+      }
+
+      renderSidebarTree(articleId);
+      renderBreadcrumbs(articleId);
+      renderPrevNext(articleId);
+      document.getElementById('sidebar-left').classList.remove('open');
+
+      try {
+        const data          = await apiGet(`/api/articles/${articleId}`);
+        document.title      = `${data.article.title} — TW-CMS Docs`;
+        container.innerHTML = renderGoogleDocToHtml(data.content);
+        buildTableOfContents();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      } catch (err) {
+        container.innerHTML = `
+          <div class="error-box">
+            <strong>Unable to display this article</strong><br/>
+            ${escapeHtml(err.message)}
+          </div>`;
+        document.getElementById('toc-list').innerHTML = '';
+      }
+    }
+
+    function renderBreadcrumbs(articleId) {
+      const article = portalState.articles.find(a => a.article_id === articleId);
+      if (!article) return;
+      const trail = [];
+      let catId   = article.category_id;
+      while (catId && catId !== 'NULL' && catId !== 'UNASSIGNED') {
+        const cat = portalState.categories.find(c => c.category_id === catId);
+        if (!cat) break;
+        trail.unshift(cat.name);
+        catId = cat.parent_id;
+      }
+      const el = document.getElementById('breadcrumbs');
+      el.innerHTML = '';
+      ['Home', ...trail, article.title].forEach((label, idx, arr) => {
+        if (idx === arr.length - 1) {
+          const s = document.createElement('strong');
+          s.textContent = label;
+          el.append(s);
+        } else {
+          const s1 = document.createElement('span'); s1.textContent = label;
+          const s2 = document.createElement('span'); s2.className = 'sep'; s2.textContent = '/';
+          el.append(s1, s2);
+        }
+      });
+    }
+
+    function renderPrevNext(articleId) {
+      const nav = document.getElementById('prev-next-nav');
+      const idx = portalState.orderedArticles.findIndex(a => a.article_id === articleId);
+      if (idx === -1) { nav.innerHTML = ''; return; }
+      const prev = idx > 0 ? portalState.orderedArticles[idx - 1] : null;
+      const next = idx < portalState.orderedArticles.length - 1 ? portalState.orderedArticles[idx + 1] : null;
+      nav.innerHTML = '';
+
+      if (prev) {
+        const a = document.createElement('a');
+        a.href  = `/knowledge?article=${prev.article_id}`;
+        a.className = 'nav-card prev';
+        a.dataset.articleId = prev.article_id;
+        a.innerHTML = `<small>&larr; Previous</small><strong>${escapeHtml(prev.title)}</strong>`;
+        nav.append(a);
+      } else {
+        nav.append(document.createElement('div'));
+      }
+
+      if (next) {
+        const a = document.createElement('a');
+        a.href  = `/knowledge?article=${next.article_id}`;
+        a.className = 'nav-card next';
+        a.dataset.articleId = next.article_id;
+        a.innerHTML = `<small>Next &rarr;</small><strong>${escapeHtml(next.title)}</strong>`;
+        nav.append(a);
+      } else {
+        nav.append(document.createElement('div'));
+      }
+    }
+
+    function buildTableOfContents() {
+      const tocList  = document.getElementById('toc-list');
+      const headings = document.querySelectorAll('#article-container h1, #article-container h2, #article-container h3');
+      if (!headings.length) {
+        tocList.innerHTML = '<li style="padding-left:0.75rem; font-size:0.82rem; color:var(--muted);">No headings</li>';
+        return;
+      }
+      tocList.innerHTML = Array.from(headings).map((h, i) => {
+        if (!h.id) h.id = 'section-' + i;
+        const levelClass = h.tagName === 'H3' ? 'toc-h3' : '';
+        return `<li class="${levelClass}"><a href="#${h.id}">${escapeHtml(h.textContent)}</a></li>`;
+      }).join('');
+    }
+
+    function registerPortalEvents() {
+      // Delegated: article link clicks (sidebar + prev/next + landing cards)
+      document.getElementById('portal-view').addEventListener('click', (e) => {
+        const link = e.target.closest('[data-article-id]');
+        if (link) { e.preventDefault(); loadArticle(link.dataset.articleId, true); return; }
+
+        // Category collapse toggle
+        const catBtn = e.target.closest('.tree-cat-btn[data-action="toggleCat"]');
+        if (catBtn) catBtn.closest('.tree-group').classList.toggle('collapsed');
+      });
+
+      // Home link
+      document.getElementById('portal-home-link').addEventListener('click', (e) => {
+        e.preventDefault();
+        const url = new URL(window.location);
+        url.searchParams.delete('article');
+        window.history.pushState({}, '', url);
+        renderSidebarTree(null);
+        renderLandingPage();
+      });
+
+      // Search filter
+      document.getElementById('search-input').addEventListener('input', (e) => {
+        const q = e.target.value.toLowerCase().trim();
+        document.querySelectorAll('.tree-article-link').forEach(link => {
+          link.style.display = link.dataset.title.includes(q) ? 'block' : 'none';
+        });
+      });
+
+      // Mobile sidebar toggle
+      document.getElementById('menu-toggle').addEventListener('click', () => {
+        document.getElementById('sidebar-left').classList.toggle('open');
+      });
+
+      // Browser back/forward
+      window.addEventListener('popstate', () => {
+        const articleId = new URLSearchParams(window.location.search).get('article');
+        if (articleId) loadArticle(articleId, false);
+        else { renderSidebarTree(null); renderLandingPage(); }
+      });
+    }
+
+    // ============================================================
+    // BOOT
+    // ============================================================
+    document.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
