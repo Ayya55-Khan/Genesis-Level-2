@@ -1,0 +1,28 @@
+{
+  "name": "genesis-cms",
+  "version": "1.0.0",
+  "description": "Genesis unified CMS — Node.js/TypeScript/Fastify backend with Level 1 integration",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "test": "jest --runInBand"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^9.3.1",
+    "@fastify/csrf-protection": "^6.4.1",
+    "@fastify/static": "^7.0.4",
+    "fastify": "^4.28.1",
+    "googleapis": "^140.0.1",
+    "undici": "^6.19.2"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.12",
+    "@types/node": "^20.14.9",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.2.2",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.5.3"
+  }
+}
